@@ -1,6 +1,8 @@
-# MM8BDM v6b weapon pre-release checklist
+# MM8BDM v6b/v6c weapon pre-release checklist
 
-Agent first pass is **static review** against this list and Zandronum
+Agent first pass is **static review** against this list,
+[v6c delta](v6c-delta.md) (when targeting v6c: `DeselectSwap+2`, `core_dash*`/`core_fling*`,
+`+USESPAWNEVENTSCRIPT` traffic), and Zandronum
 [DECORATE gotchas](../../zandronum-modding/references/decorate-gotchas.md)
 (states, 0-tic loops, flags, `DefineWeapon`). Do not launch Zandronum MCP to
 work through this checklist unless the user asked to test, or a runtime-only
@@ -122,14 +124,23 @@ embedded in another actor.
   translations, sounds, and HUD elements from both the shooter and observer.
 - [ ] Conditional weapon jumps do not leave the client displaying a stale
   psprite. Before changing the implementation, review the Zandronum
-  [online `A_Jump*` behavior](../../zandronum-modding/references/decorate-gotchas.md#online-most-a_jump-skip-on-the-client--server-sends-the-frame).
+  [online `A_Jump*` behavior](../../zandronum-modding/references/decorate-gotchas.md#online-client-side-prediction-and-a_jump-desyncs).
+- [ ] Pure-visual trails, beam segments, and explosion FX are `+CLIENTSIDEONLY`
+  (e.g. `BasicGraphicEffect` without unnecessary spawn hooks) rather than
+  networked `BasicProjectile` actors with `+USESPAWNEVENTSCRIPT`, and avoid
+  server-side per-tic velocity/flag mutations or unconditional `Thing_ChangeTID`
+  on high-count projectiles (see
+  [reliable net stream gotchas](../../zandronum-modding/references/decorate-gotchas.md#high-rate-visual-fx-and-server-side-state-mutations-saturate-the-reliable-net-stream)).
 - [ ] Actor creation is bounded under sustained fire, Spread Rune, latency,
   death, and disconnect. The community
   [HUDMessage Actor Tool](https://mm8bdm.net/forum/thread/ultimate-maplist-hudmessage-actor-tool-214?page=1&post=893)
   can help identify spawn-heavy behavior.
-- [ ] **Advanced:** move an actor to `+SERVERSIDEONLY` only if clients do not
-  need it for rendering or prediction. Re-test all online behavior after the
-  change; it is an optimization, not a default.
+- [ ] **Advanced:** move a non-lethal helper actor to `+SERVERSIDEONLY` only if
+  clients do not need it for rendering, prediction, or custom obituaries —
+  **do not** mark lethal damage actors `+SERVERSIDEONLY` when their own
+  `Obituary` must display online (see
+  [`+SERVERSIDEONLY` obituary gotcha](../../zandronum-modding/references/decorate-gotchas.md#serversideonly-damage-actors-lose-their-custom-obituary-online)).
+  Re-test all online behavior after the change; it is an optimization, not a default.
 
 ## 6. Presentation and UI
 

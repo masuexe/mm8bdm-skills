@@ -7,7 +7,7 @@ Cross-project Agent Skills: Proper Zandronum conventions + MM8BDM official moddi
 | Skill                                   | Purpose                                                                      |
 | --------------------------------------- | ---------------------------------------------------------------------------- |
 | [zandronum-modding](zandronum-modding/) | DECORATE/ACS engine gotchas, lump naming, no ZScript                         |
-| [mm8bdm-modding](mm8bdm-modding/)       | `core_*`, ClassBase, DTADD/BARLIB, wiki tutorials (bundled in `references/`) |
+| [mm8bdm-modding](mm8bdm-modding/)       | `core_*`, ClassBase, DTADD/BARLIB, wiki tutorials + `v6c-delta.md` overlay (bundled in `references/`) |
 
 
 Complies with [Agent Skills](https://agentskills.io/specification): **Knowledge lives with the skill**, without runtime dependency on local wiki repository paths.
@@ -62,6 +62,8 @@ node mm8bdm-modding/scripts/sync-wiki.mjs [wiki-output-root]
 ```
 
 When omitting the argument, the script searches nearby directories for an English export using signature files (independent of directory names like `MM8BDM-Wiki-Exporter`). You can also set the `MM8BDM_WIKI` environment variable. Commit changes under `references/` after syncing.
+
+> **Note on v6c coverage**: `sync-wiki.mjs` only replaces the six Notion-exported section directories and leaves top-level hand-maintained files (such as `references/v6c-delta.md`, `references/rage-rune-psprite.md`, and `references/weapon-release-checklist.md`) untouched. While upstream wiki pages are still catching up to MM8BDM v6c, `v6c-delta.md` acts as a source-derived overlay above the v6b-era snapshots and can be trimmed as wiki sections are updated.
 
 ## Relationship with Per-Mod [AGENTS.md](http://AGENTS.md)
 

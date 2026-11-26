@@ -7,7 +7,7 @@
 | Skill | 用途 |
 |-------|------|
 | [zandronum-modding](zandronum-modding/) | DECORATE/ACS 引擎陷阱、lump 命名、无 ZScript |
-| [mm8bdm-modding](mm8bdm-modding/) | `core_*`、ClassBase、DTADD/BARLIB、wiki 教程（打在 `references/`） |
+| [mm8bdm-modding](mm8bdm-modding/) | `core_*`、ClassBase、DTADD/BARLIB、wiki 教程 + `v6c-delta.md` 增量覆盖（打在 `references/`） |
 
 符合 [Agent Skills](https://agentskills.io/specification)：**知识跟 skill 走**，运行时不依赖本机 wiki 仓库路径。
 
@@ -62,6 +62,8 @@ node mm8bdm-modding/scripts/sync-wiki.mjs [wiki-output-root]
 ```
 
 省略参数时，脚本用特征文件在附近目录搜索英文导出（不依赖 `MM8BDM-Wiki-Exporter` 等目录名）。也可设环境变量 `MM8BDM_WIKI`。同步后提交 `references/` 变更。
+
+> **关于 v6c 覆盖说明**：`sync-wiki.mjs` 仅覆写 6 个 Notion 导出分区目录，不会改动 `references/` 顶层的手写文件（如 `v6c-delta.md`、`rage-rune-psprite.md`、`weapon-release-checklist.md`）。在官方 Wiki 尚未完全补齐 v6c 文档前，`v6c-delta.md` 作为基于源码的增量覆盖层置于 v6b 基线快照之上；待后续 Wiki 同步补全后按需精简即可。
 
 ## 与各模组 AGENTS.md 的关系
 

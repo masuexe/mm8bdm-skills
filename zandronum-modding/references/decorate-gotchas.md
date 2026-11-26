@@ -439,3 +439,32 @@ actor ResyncMyAmmo : CustomInventory
 ```
 
 Give this item (from ACS, another CustomInventory, etc.) when the bar is desynced. Do not expect the same Give+Take on a weapon state to repair the bar.
+
+## High-rate visual FX and server-side state mutations saturate the reliable net stream
+
+Every networked actor spawn, destruction, and server-side state/property mutation enters Zandronum's reliable command stream (`sv_commands.cpp`, `network/netcommand.cpp`, `cl_main.cpp`). Under packet loss or a constrained uplink, missing reliable packets stall subsequent client updates for all affected players.
+
+Common multipliers that look harmless offline:
+
+- **Networked pure-visual trails / beams / debris**: inheriting a networked projectile base (especially one with `+USESPAWNEVENTSCRIPT`) for pure visuals multiplies `SpawnThing` / `DestroyThing` plus every spawn-event script.
+- **Unconditional `Thing_ChangeTID` on networked actors**: `LS_Thing_ChangeTID` (`p_lnspec.cpp`) calls `SERVERCOMMANDS_SetThingTID` on the server unconditionally—even when the actor's TID is already `0`.
+- **Post-spawn velocity, scale, or flag mutations on high-count projectiles**: server-side `A_ScaleVelocity` / `ThrustThingZ` (`MoveThingExact`), unused non-default `Scale` on invisible hitboxes (`UpdateThingScaleNotAtDefault`), and death-time `A_ChangeFlag("NOGRAVITY", 1)` (`SetThingFlags`) each emit extra reliable commands per actor.
+
+Prefer:
+
+- Mark pure-visual trails, beam segments, and explosion FX `+CLIENTSIDEONLY +NOINTERACTION` (and omit `+USESPAWNEVENTSCRIPT`).
+- Fold initial velocity scales/offsets directly into `A_SpawnItemEx` arguments rather than mutating velocity on tic 1.
+- Strip unused visual properties (such as `Scale`) from invisible damage hitboxes, and remove `-USESPAWNEVENTSCRIPT` when they do not need projectile spawn hooks.
+- Replace death-time `A_ChangeFlag("NOGRAVITY", 1)` on short-lived explosions/debris with tic-exact `A_Stop` frames when gravity suppression is only needed briefly.
+
+## `+SERVERSIDEONLY` damage actors lose their custom `Obituary` online
+
+`SERVERCOMMANDS_KillPlayer` (`sv_commands.cpp`) identifies the killing inflictor to remote clients via its `NetID`. A `+SERVERSIDEONLY` actor is never spawned on clients (`NetID == 0`), so clients receive no inflictor and fall back to the killer's ready weapon or a generic obituary.
+
+Keep lethal damage-dealing projectiles and explosion hitboxes networked (without `+SERVERSIDEONLY`) whenever their own `Obituary` must display online. Optimize them by making their visual companions `+CLIENTSIDEONLY`, setting `RenderStyle "None"` on invisible hitboxes, and stripping unneeded spawn hooks (`-USESPAWNEVENTSCRIPT`).
+
+## Death strips non-persistent `Powerup`s before death cleanup runs
+
+`APowerup::OwnerDied()` (`g_shared/a_artifacts.cpp`) destroys every `Powerup` without `+INVENTORY.PERSISTENTPOWER` when the owner dies. If a death or unmorph cleanup script/state gates releasing derived state (flight, speed/jump powers, HUD flags) on a non-persistent `Powerup` still being in the player's inventory, that check fails on death and leaves the derived state stuck on the dead body or next life.
+
+Always release derived state unconditionally on death/unmorph—or before clearing the identity token—and test both voluntary unmorph and lethal damage while the ability is active.

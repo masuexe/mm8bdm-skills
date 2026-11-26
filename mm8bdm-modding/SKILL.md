@@ -1,11 +1,12 @@
 ---
 name: mm8bdm-modding
 description: >-
-  Mega Man 8-Bit Deathmatch (MM8BDM) modding on Zandronum: official wiki tutorials,
-  core_* ACS scripts, ClassBase / BaseMM8BDMWep actors, DTADD / BARLIB / ASSTLIB APIs,
-  and PK3 include conventions. Use when writing MM8BDM or CBM DECORATE/ACS, CallACS,
-  ACS_NamedExecute, DefineWeapon, ClassBase, Assist displays, or when the user mentions
-  MM8BDM, 8BDM, core_, CustWepClassBase, or BARLIB.
+  Mega Man 8-Bit Deathmatch (MM8BDM v6b/v6c) modding on Zandronum: official wiki tutorials,
+  v6c Mod API delta overlay, core_* ACS scripts, ClassBase / BaseMM8BDMWep actors,
+  DTADD / BARLIB / ASSTLIB / HUDLIB / HOOKUTIL / WHEELLIB APIs, and PK3 include conventions.
+  Use when writing MM8BDM or CBM DECORATE/ACS, CallACS, ACS_NamedExecute, DefineWeapon,
+  ClassBase, Assist displays, or when the user mentions MM8BDM, 8BDM, v6c, core_,
+  CustWepClassBase, BARLIB, or WHEELLIB.
 ---
 
 # MM8BDM Modding
@@ -17,9 +18,10 @@ Bundled docs live under [references/](references/) (relative to this skill). **R
 ## Authority order
 
 1. Zandronum engine / ACC — can this language construct exist?
-2. Current workspace MM8BDM v6b sources (fingerprint: `acs_source/_includes/common/8BDMDEFS.acs` containing `#define PLN_TID 1000`, often under `ref/` or an extracted PK3)
-3. This skill's wiki snapshots in `references/`
-4. Never treat GZDoom or ZScript wiki as MM8BDM authority
+2. Current workspace MM8BDM target sources (v6c or v6b — fingerprint: `acs_source/_includes/common/8BDMDEFS.acs` containing `#define PLN_TID 1000`, often under `ref/` or an extracted PK3)
+3. Hand-maintained overlay & guides: [references/v6c-delta.md](references/v6c-delta.md) (overrides conflicting v6b wiki snapshots when targeting **v6c**), [references/rage-rune-psprite.md](references/rage-rune-psprite.md), and [references/weapon-release-checklist.md](references/weapon-release-checklist.md)
+4. This skill's vendored wiki snapshots in `references/` (currently a **v6b-era baseline** — cross-check `v6c-delta.md` and workspace v6c sources before relying on old `ASSTLIB`, `DTADD`, `BARLIB`, `ClassBase2`, or `DeselectSwap` details)
+5. Never treat GZDoom or ZScript wiki as MM8BDM authority
 
 ## External research routing
 
@@ -43,7 +45,7 @@ Typical addon ACS trees mirror the base game:
 | Path under `acs_source/` | Role |
 |--------------------------|------|
 | `_includes/common/` | `8BDMDEFS.acs`, `8BDMLIB.acs`, `8BDMEFCT.acs`, … |
-| `_includes/mod api/` | `ASSTLIB.acs`, `BARLIB.acs`, `DTADD.acs`, `PICKRPLC.acs` |
+| `_includes/mod api/` | Core: `ASSTLIB.acs`, `BARLIB.acs`, `DTADD.acs`, `PICKRPLC.acs`; **v6c additions**: `HUDLIB.acs`, `HOOKUTIL.acs`, `WHEELLIB.acs`, `UIXLIB.acs`, `NODEUTIL.acs`, `CMPSLIB.acs`, `HDMSGPOS.acs` (see [references/v6c-delta.md](references/v6c-delta.md)) |
 
 DECORATE calls named scripts via `ACS_NamedExecute*` / `CallACS("core_…")`. New ACS libraries must appear in `LOADACS` (with or without `.txt` — both are valid lumps).
 
@@ -58,8 +60,10 @@ Engine testing policy follows **zandronum-modding**.
 **If a launch is already allowed**, preserve this load order:
 
 0. `megagame.wad` as the IWAD
-1. Exactly one base-game package whose filename follows the `mm8bdm-vXY` form, such as `mm8bdm-v6a.pk3` or `mm8bdm-v6b.pk3`
-2. If the base game is `mm8bdm-v6b.pk3`, load `8bdm-v6b-miscfixes-v6.pk3` immediately after it
+1. Exactly one base-game package whose filename follows the `mm8bdm-vXY` form, such as `mm8bdm-v6a.pk3`, `mm8bdm-v6b.pk3`, or `mm8bdm-v6c.pk3`
+2. Base-version patches (only when matching the base version):
+   - If the base game is `mm8bdm-v6b.pk3`, load the current v6b miscfixes patch (`8bdm-v6b-miscfixes-v6*.pk3`, e.g. `v6h`) immediately after it
+   - If the base game is `mm8bdm-v6c.pk3`, **do NOT** load `8bdm-v6b-miscfixes-*.pk3` or standalone v6b `8bdm-uix-*.pk3` (UIX features are built into v6c and v6b UIX fails to load)
 3. Addons and the mod under test
 
 Treat the v6b fixes as mandatory for v6b testing. Prefer the project's tracked smoke profile over a full addon stack. Keep machine-specific absolute paths in the project instructions rather than this skill.
@@ -70,14 +74,15 @@ Paths are relative to this skill root.
 
 | Task | Read |
 |------|------|
-| New weapon | [references/interacting-with-systems-c99b6cab/creating-weapons-bf312efa.md](references/interacting-with-systems-c99b6cab/creating-weapons-bf312efa.md), [references/decorate-actor-reference-2fdd3e69/basemm8bdmwep-8cc600ca.md](references/decorate-actor-reference-2fdd3e69/basemm8bdmwep-8cc600ca.md); then [defineweapon-6a4db7e0.md](references/interacting-with-systems-c99b6cab/defineweapon-6a4db7e0.md) if registering, and [weapon-release-checklist.md](references/weapon-release-checklist.md) before release |
-| Review / test a weapon | Static pass: [references/weapon-release-checklist.md](references/weapon-release-checklist.md), [references/rage-rune-psprite.md](references/rage-rune-psprite.md), and **zandronum-modding** `references/decorate-gotchas.md`. |
+| Any v6c mod / v6b → v6c migration | [references/v6c-delta.md](references/v6c-delta.md) **first**, then the matching wiki page below |
+| New weapon | [references/interacting-with-systems-c99b6cab/creating-weapons-bf312efa.md](references/interacting-with-systems-c99b6cab/creating-weapons-bf312efa.md), [references/decorate-actor-reference-2fdd3e69/basemm8bdmwep-8cc600ca.md](references/decorate-actor-reference-2fdd3e69/basemm8bdmwep-8cc600ca.md); v6c: check `DeselectSwap+2` and `core_dash*`/`core_fling*` in [references/v6c-delta.md](references/v6c-delta.md); then [defineweapon-6a4db7e0.md](references/interacting-with-systems-c99b6cab/defineweapon-6a4db7e0.md) if registering, and [weapon-release-checklist.md](references/weapon-release-checklist.md) before release |
+| Review / test a weapon | Static pass: [references/weapon-release-checklist.md](references/weapon-release-checklist.md), [references/rage-rune-psprite.md](references/rage-rune-psprite.md), [references/v6c-delta.md](references/v6c-delta.md) (for v6c), and **zandronum-modding** `references/decorate-gotchas.md`. |
 | Custom / CBM weapon | [references/additional-guides-7149f7a8/custom-weapons-with-cbm-d7343e16.md](references/additional-guides-7149f7a8/custom-weapons-with-cbm-d7343e16.md), [basemm8bdmcustwep-d23769c5.md](references/decorate-actor-reference-2fdd3e69/basemm8bdmcustwep-d23769c5.md) |
-| New player class | [references/interacting-with-systems-c99b6cab/creating-classes-5863e4dc.md](references/interacting-with-systems-c99b6cab/creating-classes-5863e4dc.md), [classbase-c7f9de44.md](references/decorate-actor-reference-2fdd3e69/classbase-c7f9de44.md); CBM: [custom-classes-with-cbm-2196ad22.md](references/additional-guides-7149f7a8/custom-classes-with-cbm-2196ad22.md) |
-| Call existing ACS | [references/acs-script-reference-cf6aec3f/README.md](references/acs-script-reference-cf6aec3f/README.md) then the matching `core*.md` page (signature, params, caveats) |
-| HUD / ammo bars | BARLIB pages under [references/interacting-with-systems-c99b6cab/](references/interacting-with-systems-c99b6cab/). Coords are ACS **fixed**; `int + 0.1` does not promote — see **zandronum-modding** `references/acs-gotchas.md` |
-| Assist display | ASSTLIB pages in the same folder |
-| Projectiles / FX bases | [references/decorate-actor-reference-2fdd3e69/README.md](references/decorate-actor-reference-2fdd3e69/README.md) |
+| New player class | [references/interacting-with-systems-c99b6cab/creating-classes-5863e4dc.md](references/interacting-with-systems-c99b6cab/creating-classes-5863e4dc.md), [classbase-c7f9de44.md](references/decorate-actor-reference-2fdd3e69/classbase-c7f9de44.md) (v6c: `ClassBaseSlot100` in [v6c-delta.md](references/v6c-delta.md)); CBM: [custom-classes-with-cbm-2196ad22.md](references/additional-guides-7149f7a8/custom-classes-with-cbm-2196ad22.md) |
+| Call existing ACS | [references/acs-script-reference-cf6aec3f/README.md](references/acs-script-reference-cf6aec3f/README.md) then the matching `core*.md` page (signature, params, caveats); for v6c hooks/movement wrappers also check [references/v6c-delta.md](references/v6c-delta.md) |
+| HUD / ammo bars / wheels | [references/v6c-delta.md](references/v6c-delta.md) (v6c `BARLIB` / `HUDLIB` / `WHEELLIB` / `UIXLIB`), plus BARLIB pages under [references/interacting-with-systems-c99b6cab/](references/interacting-with-systems-c99b6cab/). Coords are ACS **fixed**; `int + 0.1` does not promote — see **zandronum-modding** `references/acs-gotchas.md` |
+| Assist display / hooks | **v6c**: [references/v6c-delta.md](references/v6c-delta.md) (`ASSTLIB` rewritten + `HOOKUTIL` / `DTADD_HF_*`); **v6b**: ASSTLIB & Hook Functions pages under [references/interacting-with-systems-c99b6cab/](references/interacting-with-systems-c99b6cab/) |
+| Projectiles / FX bases | [references/decorate-actor-reference-2fdd3e69/README.md](references/decorate-actor-reference-2fdd3e69/README.md); for v6c `+USESPAWNEVENTSCRIPT` / visual FX net traffic see [references/v6c-delta.md](references/v6c-delta.md) |
 | First DECORATE / ACS tutorial | [decorate-the-world-57ad7756.md](references/starting-guides-77c9d72f/decorate-the-world-57ad7756.md), [hello-acs-447542af.md](references/starting-guides-77c9d72f/hello-acs-447542af.md) (ignore SLADE screenshot steps; keep `#library` / LOADACS rules) |
 | Mapping specials | [references/mapping-reference-3fe89cb4/README.md](references/mapping-reference-3fe89cb4/README.md) |
 | Rage / double fire speed timing | [references/rage-rune-psprite.md](references/rage-rune-psprite.md) |
@@ -86,6 +91,7 @@ Paths are relative to this skill root.
 
 | Topic | File |
 |-------|------|
+| MM8BDM v6c delta & new Mod APIs (overrides v6b wiki) | [references/v6c-delta.md](references/v6c-delta.md) |
 | Weapon review and regression testing | [references/weapon-release-checklist.md](references/weapon-release-checklist.md) |
 | Rage rune psprite timing | [references/rage-rune-psprite.md](references/rage-rune-psprite.md) |
 

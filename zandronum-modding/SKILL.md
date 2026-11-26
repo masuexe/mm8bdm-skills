@@ -74,6 +74,11 @@ Do **not** call Zandronum MCP for ordinary DECORATE/ACS authoring or review. Got
 - Weapon `Ready` first sprite/frame must exist or `TryPickup` fails.
 - Most `A_Jump*` predict false on the client; invert conditions so fall-through is the common state, or use `A_JumpIfInventory` on weapons (avoid legacy `A_Jump(256)/wait` buffers).
 - Do not spawn `+CLIENTSIDEONLY` from `CustomInventory` online; Give/Take from CustomInventory *does* sync ammo to clients.
+- High-rate pure-visual trails/FX must be `+CLIENTSIDEONLY +NOINTERACTION` (no `+USESPAWNEVENTSCRIPT`); avoid server-side `Thing_ChangeTID` / per-tic velocity or flag mutations on high-count projectiles.
+- Do not put `+SERVERSIDEONLY` on lethal damage actors that need a custom `Obituary` online (clients get `NetID == 0` and fall back).
+- Death destroys non-persistent `Powerup`s before death cleanup runs — do not gate flight/speed/HUD cleanup on a non-persistent `Powerup`.
+- Dedicated server: deliver `CLIENTSIDE` scripts per client via `NamedExecuteClientScript`, and send strings via `NamedSendNetworkString` (never raw `str` indices).
+- ACS limits: max **128** map variables per `#library`; script local variable + local array frame is a 16-bit `WORD` (**65,535** cells max, else runtime out-of-bounds).
 - Special lumps: basename without last extension → uppercase → max 8 chars (`DECORATE.txt` → `DECORATE`).
 - ACS does **not** promote `int + 0.1` to `N.1` — use `(n * 1.0) + 0.1` or a `256.1` literal (`HudMessage` / BARLIB). See [acs-gotchas.md](references/acs-gotchas.md).
 - SBARINFO `fullscreenoffsets` negative X is from the **right**; `SetHudSize(320,200)` `HudMessage` X is from the **left** (`-64` → `256`).
