@@ -2,15 +2,7 @@
 
 ## Engine compatibility
 
-Target: **Zandronum only** (based on ZDoom 2.8pre-441-g458e1b1 and GZDoom 1.8.6).
-
-Do not use:
-
-- ZScript
-- post ZDoom 2.8pre-441-g458e1b1 language features
-- post GZDoom 1.8.6 language features
-
-If uncertain, assume the feature is **not** available.
+Target Zandronum's DECORATE parser and ACC toolchain. Check features against the target build. Its ZDoom and GZDoom ancestry alone cannot establish support.
 
 ## Special lump naming
 
@@ -37,13 +29,23 @@ Implications:
 - Root-directory lumps enter the global namespace. Files under unmapped dirs (e.g. `actors/`) are **not** found via `FindLump("DECORATE")`; they are usually pulled in via `#include` with a full path.
 - Editor language associations (`.dec`, `.acs`) do **not** change how the engine names lumps.
 
+## Loading compiled libraries
+
+1. Put the compiled object in the PK3's `acs/` namespace. Choose a unique basename of up to eight characters for each new library. Use the same name in `#library` so imports resolve. Check the entire load order for clashes, including older long names that share the first eight characters.
+2. List startup modules by bare object lump name in a root `LOADACS` or `LOADACS.txt`. A call to a named script alone cannot load its module.
+3. For an imported dependency, ACC's `PC_AddImport` in `pcode.c` copies up to eight characters of the imported source's `#library` name into the caller's `LOAD` chunk. Zandronum loads that object when it loads the caller. A dependency reachable this way can stay out of `LOADACS`. The engine reuses a previously loaded lump.
+
+For example, an addon with `acs/SKREAD.o` importing `acs/SKCOUNT.o` can list just `SKREAD` in `LOADACS`. Both objects must be available. When the base game provides a library, keep local interface stubs out of the PK3 to avoid shadowing it.
+
+See `FBehavior::StaticLoadDefaultModules`, `StaticLoadModule` and `LOAD` processing in `p_acs.cpp`, plus `FWadCollection::CheckNumForName` in `w_wad.cpp`. Use bare names in import identities and load lists. A long name containing `/` or `.` can fail lookup before truncation.
+
 ## ACC and ACS extensions
 
 ACC does **not** require `.acs` if the caller already passes a name with an extension (`MS_SuggestFileExt` only appends `.acs` when there is no `.`). `#include` paths are similarly free-form. Prefer matching sources by library / `#library` name and path.
 
 ACC searches its **own executable directory** for standard libraries (`zcommon.acs`). Include path resolution must add the ACC directory. Nested project includes also need the source tree (and often its subdirectories).
 
-ACS type traps (`int + 0.1` is not `N.1`, `#import` vs `#define`) are in [acs-gotchas.md](acs-gotchas.md).
+See [ACS types and imports](acs-gotchas.md) for fixed-point arithmetic, `#libdefine` and map-variable ownership.
 
 ## DECORATE state labels (engine string rules)
 
@@ -87,10 +89,9 @@ Separators (not part of a segment):
 
 Action params typed as state use `MustGetToken(TK_StringConst)` — the name **must** be in `"..."`. Inside quotes, characters illegal in unquoted segments are allowed (rare). Empty string / `"None"` / `"*"` have special meanings for some call sites.
 
-### Definition forms that yield `Flash.AnimA`
+### Dotted labels and aliases
 
-1. Single dotted label line: `Flash.AnimA:`
-2. Consecutive labels before frames: `Flash:` then `AnimA:` with only blank/comment lines between
+Write `Flash.AnimA:` to define that child. Consecutive labels `Flash:` and `AnimA:` create two separate names for the same next state. The parser calls `FStateDefinitions::AddStateLabel` independently for each at the current state index.
 
 Unquoted segment regex (printable ASCII):
 

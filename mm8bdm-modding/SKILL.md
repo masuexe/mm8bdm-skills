@@ -13,12 +13,12 @@ description: >-
 
 Author MM8BDM-compatible DECORATE and ACS. Prefer existing `core_*` scripts and official base actors over inventing GZDoom/ZScript APIs.
 
-Bundled docs live under [references/](references/) (relative to this skill). **Read those files before implementing.** Do not search the disk for a wiki exporter at runtime.
+Read the relevant [bundled references](references/) for the target version. The wiki exporter is only needed when refreshing the snapshots.
 
 ## Authority order
 
 1. Zandronum engine / ACC — can this language construct exist?
-2. Current workspace MM8BDM target sources (v6c or v6b — fingerprint: `acs_source/_includes/common/8BDMDEFS.acs` containing `#define PLN_TID 1000`, often under `ref/` or an extracted PK3)
+2. The base package in the active launch profile and any later overrides. Both v6b and v6c define `PLN_TID 1000`. For an unlabeled stock tree, check `LOADACS.txt` and `DTADD.acs`. v6c loads `UIWEPBAR` and declares seven parameters for `DefineAssistItem`. v6b declares six.
 3. Hand-maintained overlay & guides: [references/v6c-delta.md](references/v6c-delta.md) (overrides conflicting v6b wiki snapshots when targeting **v6c**), [references/rage-rune-psprite.md](references/rage-rune-psprite.md), and [references/weapon-release-checklist.md](references/weapon-release-checklist.md)
 4. This skill's vendored wiki snapshots in `references/` (currently a **v6b-era baseline** — cross-check `v6c-delta.md` and workspace v6c sources before relying on old `ASSTLIB`, `DTADD`, `BARLIB`, `ClassBase2`, or `DeselectSwap` details)
 5. Never treat GZDoom or ZScript wiki as MM8BDM authority
@@ -47,7 +47,11 @@ Typical addon ACS trees mirror the base game:
 | `_includes/common/` | `8BDMDEFS.acs`, `8BDMLIB.acs`, `8BDMEFCT.acs`, … |
 | `_includes/mod api/` | Core: `ASSTLIB.acs`, `BARLIB.acs`, `DTADD.acs`, `PICKRPLC.acs`; **v6c additions**: `HUDLIB.acs`, `HOOKUTIL.acs`, `WHEELLIB.acs`, `UIXLIB.acs`, `NODEUTIL.acs`, `CMPSLIB.acs`, `HDMSGPOS.acs` (see [references/v6c-delta.md](references/v6c-delta.md)) |
 
-DECORATE calls named scripts via `ACS_NamedExecute*` / `CallACS("core_…")`. New ACS libraries must appear in `LOADACS` (with or without `.txt` — both are valid lumps).
+DECORATE calls named scripts via `ACS_NamedExecute*` / `CallACS("core_…")`. A call by name needs an already loaded library.
+
+- List independently loaded modules in the root `LOADACS` or `LOADACS.txt` using their object lump names. Give new modules unique names of up to eight characters.
+- An imported dependency loads through its caller's compiled `LOAD` chunk. Supply its object under `acs/` unless a loaded package already provides it. For example, the v6c header `_imports/8BDT.acs` names `CORE8BDT`, supplied by the base as `acs/CORE8BDT.o`.
+- Use the [v6c import notes](references/v6c-delta.md#acs-imports-and-base-objects) for compile interfaces and header compatibility. See **zandronum-modding** for `#libdefine`, map-variable costs and nested imports.
 
 TID constants: prefer `8BDMDEFS.acs` in the loaded base (`PLN_TID` etc.), not third-party TID tables.
 
@@ -83,7 +87,7 @@ Paths are relative to this skill root.
 | HUD / ammo bars / wheels | [references/v6c-delta.md](references/v6c-delta.md) (v6c `BARLIB` / `HUDLIB` / `WHEELLIB` / `UIXLIB`), plus BARLIB pages under [references/interacting-with-systems-c99b6cab/](references/interacting-with-systems-c99b6cab/). Coords are ACS **fixed**; `int + 0.1` does not promote — see **zandronum-modding** `references/acs-gotchas.md` |
 | Assist display / hooks | **v6c**: [references/v6c-delta.md](references/v6c-delta.md) (`ASSTLIB` rewritten + `HOOKUTIL` / `DTADD_HF_*`); **v6b**: ASSTLIB & Hook Functions pages under [references/interacting-with-systems-c99b6cab/](references/interacting-with-systems-c99b6cab/) |
 | Projectiles / FX bases | [references/decorate-actor-reference-2fdd3e69/README.md](references/decorate-actor-reference-2fdd3e69/README.md); for v6c `+USESPAWNEVENTSCRIPT` / visual FX net traffic see [references/v6c-delta.md](references/v6c-delta.md) |
-| First DECORATE / ACS tutorial | [decorate-the-world-57ad7756.md](references/starting-guides-77c9d72f/decorate-the-world-57ad7756.md), [hello-acs-447542af.md](references/starting-guides-77c9d72f/hello-acs-447542af.md) (ignore SLADE screenshot steps; keep `#library` / LOADACS rules) |
+| First DECORATE / ACS tutorial | [decorate-the-world-57ad7756.md](references/starting-guides-77c9d72f/decorate-the-world-57ad7756.md), [hello-acs-447542af.md](references/starting-guides-77c9d72f/hello-acs-447542af.md). The tutorial uses a standalone library. For imported dependencies see [Include layout](#include-layout-mod-acs). |
 | Mapping specials | [references/mapping-reference-3fe89cb4/README.md](references/mapping-reference-3fe89cb4/README.md) |
 | Rage / double fire speed timing | [references/rage-rune-psprite.md](references/rage-rune-psprite.md) |
 

@@ -2,23 +2,23 @@
 
 Engine-correct ACS for ACC / Zandronum. Prefer these over C / GZDoom / ZScript habits.
 
-ACS has **one** 32-bit cell type. `int`, `bool`, `str`, and `fixed` are the same storage. A decimal literal (`256.1`, `0.1`) is **16.16 fixed** (`value * 65536`). There is **no** automatic promotion when you mix an integer cell with a fixed literal.
+Zandronum ACC uses 32-bit cells for `int`, `bool` and `str`. Store **16.16 fixed-point** values in `int` cells. A decimal literal like `0.1` encodes a scaled integer. ACC does not promote the other operand to fixed point.
 
 ACC lowercases keywords and identifiers before lookup, so `Script`/`script` and `MyVar`/`myvar` are the same. Named scripts and class-name strings are still matched case-insensitively by the engine (`FName`). Quoted string **contents** stay case-sensitive (`"Foo" != "foo"`; use `StrICmp` when needed). Full table: [case-sensitivity.md](case-sensitivity.md).
 
 ## `int + 0.1` does **not** become `N.1`
 
-`HudMessage` / BARLIB `AdjustedImageDisplay` take **fixed** HUD coords (`320.1` = pixel 320, alignment bits in the fraction). Writing `slotX[i] + 0.1` looks like “convert int 256 to 256.1”. ACC does **not** promote the left operand.
+`HudMessage` and MM8BDM v6c's `DrawImage` in `HUDLIB.acs` take **fixed** HUD coordinates. With a virtual HUD size, the integer part selects the pixel and the fraction controls alignment.
 
 What actually happens:
 
 | Expression | Bits (approx) | `Log(f:…)` | `Log(i:…)` |
 |------------|---------------|------------|------------|
 | `256.1` (literal) | `256 << 16 \| 0.1*65536` | `256.1` | `16783769` |
-| `256 + 0.1` | integer `256` **plus** the bits of `0.1` (`6554`) | **`0.10`** | `6809` |
+| `256 + 0.1` | integer `256` plus the truncated literal `6553` | **`0.10`** | `6809` |
 | `(256 * 1.0) + 0.1` | same as the literal | `256.1` | `16783769` |
 
-`6809 / 65536 ≈ 0.104` — the icon is drawn on the **left** of a 320-wide HUD, often stacked on other left-edge widgets (`Damage Done`, ammo, stats). Two slots (`256+0.1` and `272+0.1`) land ~0.10 apart in HUD units and **overlap**.
+`6809 / 65536 ≈ 0.104` puts the icon at the left edge of a 320-wide HUD. The positions `256 + 0.1` and `272 + 0.1` differ by only `16 / 65536` HUD units, so the icons overlap.
 
 ```acs
 // WRONG — int cell + fixed literal; HudMessage X ≈ 0.10
@@ -29,10 +29,11 @@ xhud = slotX[i] + 0.1;
 xhud = (slotX[i] * 1.0) + 0.1;
 
 // ALSO CORRECT — write a fixed literal when the value is constant
-AdjustedImageDisplay("ICON", "ICON", id, id2, 256.1, 106.1, 256.1, 106.1);
+// MM8BDM v6c, with HUDLIB.acs included
+DrawImage("ICON", "ICON", id, id2, 256.1, 106.1, 256.1, 106.1);
 ```
 
-Same trap for `-`, `*`, `/` whenever one operand is an integer HUD/map unit and the other is a `.` literal. Prefer `* 1.0` (or a `.0` literal on the integer side) **before** adding the alignment fraction.
+Scale integer coordinates by `1.0` before adding or subtracting a fixed offset. For multiplication or division of two fixed-point values, use `FixedMul` or `FixedDiv`.
 
 Symptom check: `Log(s:"x=", f:x, s:" raw=", i:x)`. If `f` is `0.10` and `raw` is a few thousand, you mixed types. If `f` is `256.1` and `raw` is ~`16783769`, the cell is already fixed.
 
@@ -48,9 +49,42 @@ Then apply the previous rule: pass **`256.1`**, not `256` or `256 + 0.1` without
 
 Vertical SBARINFO `+center` stats stay on the **ammo-bar cluster**. Do not “fix” overlap by stretching those Y values (e.g. `128/144/160` instead of `155/163/171`) — that was a wrong response to icons that were actually sitting at X≈0 because of the int+fixed bug.
 
-## `#import` does not export `#define` for local array sizes
+## Imports, constants and shared map state
 
-`#import "lib.acs"` brings in **functions / scripts**, not preprocessor macros. A `#define CAP 4` in the imported library is **not** visible in the importer. Array sizes in the importer must `#define` the same constant locally (or use a literal). Duplicate the `#define` in both files when both need it.
+| Source construct | Effect in the caller |
+|---|---|
+| `#include "part.acs"` | ACC compiles the fragment into the current module. Ordinary map variables and arrays in the fragment have separate storage in each module that includes it. |
+| `#import "counts.acs"` | ACC reads the library interface. A direct reference to an exported map scalar or array uses the owner's storage and costs one caller map slot per distinct symbol. Repeated reads and array elements reuse that slot. |
+| `#define CAP 4` in the imported file | The constant expires when ACC finishes parsing that import. |
+| `#libdefine CAP 4` in the imported file | A direct importer can use `CAP`, including in array dimensions. Use a distinct public name to avoid collisions. |
+
+While reading an import, ACC skips nested `#include` and `#import` directives. Import the dependencies whose symbols the caller uses directly. If an exported declaration depends on a shared header, include that header before importing the library. Keep public constants in the direct interface or in a shared header included by each compilation unit.
+
+For example, compile this owner as `acs/SKCOUNT.o`.
+
+```acs
+// counts.acs
+#library "SKCOUNT"
+#libdefine SK_CAP 4
+int skValue;
+int skRows[SK_CAP];
+function int ReadSlot(int n) {
+    return skRows[n] + skValue;
+}
+```
+
+This caller uses no map slots. Replacing the function call with `skRows[SK_CAP - 1] + skValue` uses two.
+
+```acs
+// reader.acs
+#library "SKREAD"
+#import "counts.acs"
+function int ReadLast(void) {
+    return ReadSlot(SK_CAP - 1);
+}
+```
+
+Use functions when the owner should control writes or the caller is close to 128 slots. Compare ACC's map-variable counts. The relevant compiler code is in `parse.c` (`OuterDefine`, `OuterInclude`, `OuterImport`) and `symbol.c` (`SY_FindGlobal`). Zandronum's `p_acs.cpp` links `MIMP` scalars and `AIMP` arrays by name and checks array size. This sharing is local to one VM. The server and each client still have separate state. See [loading compiled libraries](lumps-and-labels.md#loading-compiled-libraries).
 
 ## Console `puke` takes a script NUMBER; named scripts need `pukename`
 
@@ -64,12 +98,13 @@ sees an empty log.
 
 ## Long ACS loops hit the ~2M-instruction runaway budget
 
-A single script run may execute only about 2,000,000 instructions in one tic.
-The engine prints `Runaway script "<name>" terminated` and stops the script
-mid-loop (no result value is produced). Per-row lookups that scan the UHDT
-definition tables (`FindTeamPresentation`, `UH_PlayerDisplayName`,
-`UH_PlayerPortrait`, …) are expensive enough that ~24 rows of a 143-row dump
-already trip the limit in a CLIENTSIDE debug script. Yield periodically:
+In `p_acs.cpp`, `DLevelScript::RunScript` terminates an ordinary script after
+2,000,000 instructions in one uninterrupted run. Nested scans and repeated
+random draws can exhaust the budget even for small tables. Keep synchronous
+`ACS_NamedExecuteWithResult` handlers bounded. For live diagnostics, check
+invariants without consuming gameplay RNG. Run large sampling tests offline.
+
+For an asynchronous dump that can span tics, yield periodically.
 
 ```acs
 for (i = 0; i < count; i++) {
@@ -83,28 +118,20 @@ for (i = 0; i < count; i++) {
 `Delay` must be inside a `script`, not a function — the engine reports
 "using 'delay' inside a function which is not supported".
 
-## ACS globals are per-library; a shared `#include` makes a second copy
+## Dedicated servers and CLIENTSIDE delivery
 
-Two libraries that both `#include` the same source file each get their **own**
-copy of every array/variable in it. `#import` shares functions, not globals
-either. So a diagnostic script compiled into `rz_debug` (which includes the
-Unholy helper library) reads a `uhsrvkind[]` that the `unholy` library never
-writes: it always reports `kind=0`, and the test assertion built on it can
-never pass even though the real state is fine. Read shared state from a script
-in the library that **owns** it, or export a function from that library instead
-of reaching into its globals. The same trap applies to any "debug" or "tool"
-library that re-includes a gameplay library.
+Connect a real client before waiting for an `OPEN` probe. An empty dedicated
+server skips `P_Ticker` in `g_game.cpp`. A bot alone leaves
+`SERVER_CalcNumConnectedClients()` at zero. Wait for a fresh client snapshot
+after changing maps. When sending console commands through stdin, wait for
+each acknowledgement before sending the next line.
 
-## Dedicated server: deliver `CLIENTSIDE` scripts with `NamedExecuteClientScript`
+Choose the delivery path for a loaded `CLIENTSIDE` receiver according to its audience.
 
-Calling `ACS_NamedExecuteAlways("my_client_script", ...)` from a server-side
-script does **not** deliver the execution to remote clients on a dedicated
-server — it runs locally in offline play and silently never arrives online.
+- **One viewer or a filtered group.** Call `NamedExecuteClientScript("receiver", p, a, b, c, d)` once per authorized client. This carries up to four integers. Preserve per-viewer filters, including the project's spectator rules.
+- **All connected clients.** On the checked Zandronum 3.3-alpha build, `ACS_NamedExecuteAlways("receiver", 0, a, b, c)` broadcasts up to three integers. The named call in `p_acs.cpp` dispatches to `LS_ACS_ExecuteAlways` in `p_lnspec.cpp`. Verify this path on the target build. Re-send current state to late joiners as needed.
 
-To invoke a `CLIENTSIDE` script for remote players from the server, iterate
-connected players (`PlayerInGame(p)` or `PlayerIsSpectator(p)`) and call
-`NamedExecuteClientScript("my_client_script", p, arg0, arg1, arg2, arg3)`
-(`p_acs.cpp`, `ACSF_NamedExecuteClientScript`).
+Verify the intended recipient and a second client. Separate deliveries can arrive in a different order. Use sequence numbers for updates that must agree.
 
 ## Do not send ACS `str` indices as integer args across the network
 

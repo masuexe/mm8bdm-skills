@@ -18,6 +18,7 @@ Authority: Zandronum `name.cpp` (`FName` + `stricmp`), `sc_man.cpp` (`FScanner::
 | SNDINFO logical sound names | `S_FindSound` uses case-insensitive match |
 | LANGUAGE string **keys** | `MakeKey` + `stricmp` |
 | ACC keywords and identifiers | Token lowercased (`MS_StrLwr`) before keyword/symbol tables — `Script`/`script`, `MyVar`/`myvar` collide |
+| ACC `#define` and `#libdefine` names | The same identifier rules apply. Quoted text retains its spelling. |
 
 Reserved DECORATE state controls (`Loop` / `Wait` / `Stop` / `Fail` / `Goto`) are reserved **case-insensitively** — do not use them as label names.
 
@@ -30,8 +31,7 @@ Reserved DECORATE state controls (`Loop` / `Wait` / `Stop` / `Fail` / `Goto`) ar
 | ACS `StrCmp` | Case-sensitive (`strcmp`) |
 | ACS `StrICmp` | Case-insensitive (`stricmp`) — use when casing must not matter |
 | Printed / HUD text, obituaries, tags | Displayed as stored; casing is part of the text |
-| `#include` / `#library` **paths on disk** | OS filesystem rules (Linux is case-sensitive; Windows usually is not) |
-| `#define` token text after ACC lowercasing of identifiers | Macros that rely on exact spelling still go through the same lowered identifier path for names; string bodies in quotes keep case |
+| ACC `#include` and `#import` paths on disk | Match directory entries exactly for case-sensitive filesystems. `#library` supplies a runtime lump name. |
 
 ## Practical rules
 
@@ -39,3 +39,4 @@ Reserved DECORATE state controls (`Loop` / `Wait` / `Stop` / `Fail` / `Goto`) ar
 2. Treat **quoted ACS string data** as case-sensitive unless you compare with `StrICmp` or the API documents otherwise.
 3. Prefer one consistent casing in source (project style), but do not “fix” a missing actor by only changing letter case — if lookup failed, the name or load order is wrong.
 4. Never invent a second actor/script that differs only by case; the engine/ACC will collapse or conflict them.
+5. Match DECORATE include paths to the actual archive entries. This also lets tools traverse the unpacked source on a case-sensitive filesystem.

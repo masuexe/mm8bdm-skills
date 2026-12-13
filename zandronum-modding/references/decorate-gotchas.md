@@ -236,28 +236,27 @@ player->psprites[ps_flash].sy = player->psprites[ps_weapon].sy;
 
 `A_GunFlash` Flash-state `Offset(...)` cannot diverge from the weapon layer. For different relative placement, bake deltas into TEXTURES (or put the overlay animation on the weapon layer). Zandronum has no `A_Overlay` / `A_OverlayOffset`.
 
-## The first frame of the Spawn state never runs its action — put a dummy `TNT1 A 0` before it
+## Initial Spawn actions and NoDelay
 
-When an actor is created, `AActor::StaticSpawn` sets the Spawn state **directly**, bypassing `SetState`, so the first frame's action is never called.
-
-On the actor's first tick the state machine jumps straight to `state->GetNextState()`, skipping the first frame entirely. State actions only run when a state is **entered via `SetState`**.
+Initial Spawn entry normally bypasses `SetState`. The actor still uses that first frame's sprite and duration. For an action that should run on the first tick, a zero-tic dummy frame works across versions.
 
 ```cpp
-// WRONG — the ACS call never executes
+// Initial spawn skips the call. A later loop back to this frame can execute it.
 Spawn:
-    TNT1 A 0 ACS_NamedExecuteWithResult("uh_CopyPointerAnglePitch", 2, 0)
-    X_4D JK 4
+    TNT1 A 0 ACS_NamedExecuteWithResult("my_init")
+    TNT1 A 4
     loop
 
-// CORRECT — dummy first frame; the action frame runs on the first tick
+// Run once on the first tick and loop only the animation.
 Spawn:
     TNT1 A 0
-    TNT1 A 0 ACS_NamedExecuteWithResult("uh_CopyPointerAnglePitch", 2, 0)
-    X_4D JK 4
+    TNT1 A 0 ACS_NamedExecuteWithResult("my_init")
+Idle:
+    TNT1 A 4
     loop
 ```
 
-Scope: this only applies to the **initial Spawn-state entry at actor creation**. States entered later via `SetState` (Death, Bounce, Pain, …) run their first frame's action normally. If an actor is later forced back into its Spawn state via `SetState(SpawnState)`, the action *does* run.
+On builds with `NoDelay`, the first frame immediately after `Spawn:` can use `TNT1 A 0 NoDelay ACS_NamedExecuteWithResult("my_init")`. Check `thingdef_states.cpp` for parser support and `MF7_HANDLENODELAY` in `p_mobj.cpp` for the actor's tick path. The normal actor tick calls `SetState` on that frame when active. Later entries through `SetState` run actions normally.
 
 ## DECORATE expressions can read native Actor fields — angles are float degrees
 
@@ -325,7 +324,7 @@ Zandronum operates on a client-server architecture with client-side prediction. 
 
 As clarified by the MM8BDM development team ([Trillster, Post #799](https://mm8bdm.net/forum/post/799) and the official wiki's *DECORATE the World* guide): **do not fight client prediction; work with it**.
 
-Since the client always predicts `A_Jump*` to be false, structure your states so that the **fall-through path is the most likely, continuous action**, and reserve the jump for the infrequent or terminal condition:
+For jumps that the client skips, make the **fall-through path the most likely, continuous action**. Reserve the jump for the infrequent or terminal condition.
 
 ```cpp
 // POOR — jumps on the common airborne state; client predicts false and flickers Spawn every frame
@@ -383,10 +382,7 @@ TNT1 A 0
 // Continuation...
 ```
 
-**Why this is discouraged in modern modding:**
-- `wait` sets `NextState` to the current state, causing the client to loop in place until the server state packet arrives.
-- **Packet loss / high ping vulnerability**: If the server update packet drops or is delayed, the client remains trapped in the `wait` loop indefinitely, causing weapon freezing or harsh stutter.
-- It completely disables client prediction instead of taking advantage of it. Prefer **prediction alignment** or **inventory tokens** whenever possible.
+`wait` points the preceding frame back to itself (`SDF_WAIT` in `p_states.cpp`). The one-tic example can stall until the server corrects the weapon state. **Never shorten the jump frame to zero tics.** On a networked weapon the client can skip the jump and spin inside `P_SetPsprite` (`p_pspr.cpp`) without advancing a tic. Check the client fall-through path even when the server always jumps.
 
 ## `CustomInventory` cannot spawn `+CLIENTSIDEONLY` actors online (server never creates them)
 
@@ -454,7 +450,7 @@ Prefer:
 
 - Mark pure-visual trails, beam segments, and explosion FX `+CLIENTSIDEONLY +NOINTERACTION` (and omit `+USESPAWNEVENTSCRIPT`).
 - Fold initial velocity scales/offsets directly into `A_SpawnItemEx` arguments rather than mutating velocity on tic 1.
-- Strip unused visual properties (such as `Scale`) from invisible damage hitboxes, and remove `-USESPAWNEVENTSCRIPT` when they do not need projectile spawn hooks.
+- For invisible helpers that need no spawn hooks, clear the inherited flag with `-USESPAWNEVENTSCRIPT`.
 - Replace death-time `A_ChangeFlag("NOGRAVITY", 1)` on short-lived explosions/debris with tic-exact `A_Stop` frames when gravity suppression is only needed briefly.
 
 ## `+SERVERSIDEONLY` damage actors lose their custom `Obituary` online

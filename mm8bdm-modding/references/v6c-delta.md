@@ -14,7 +14,20 @@ v6c integrates UIX features directly into the base game (`LOADACS`):
 - **Do NOT load v6b fixes or standalone UIX on v6c**:
   - Do not load `8bdm-v6b-miscfixes-*.pk3` on top of `mm8bdm-v6c.pk3`.
   - Do not load standalone v6b `8bdm-uix-v3bh.pk3` on v6c (its DECORATE root targets v6b actors and fails to load).
-- **Do NOT compile/pack a stub `UICOMMON.o`**: If your ACS `#import`s `UICOMMON.acs` as a compile interface, exclude `UICOMMON.acs` from bytecode output so you do not overwrite the base game's `UICOMMON.o` runtime state.
+
+### ACS imports and base objects
+
+Check both the source tree and the final PK3. A source filename can differ from the object lump used at runtime.
+
+| v6c source under `acs_source/` | Object supplied by the base | How it loads |
+|---|---|---|
+| `_imports/8BDT.acs` | `acs/CORE8BDT.o` | The import declares `#library "CORE8BDT"`. Stock consumers such as `WEPACS` import it. The base `LOADACS.txt` omits it. |
+| `corescripts/systems/ui/UICOMMON.acs` | `acs/UICOMMON.o` | The base lists `UICOMMON` in `LOADACS.txt`. ACC records the first eight characters of the stock `#library "UICOMMON.acs"` declaration in imports. |
+
+Keep compile interfaces on ACC's search path. Exclude them from automatic compilation and check the archive for accidental replacements of either object. Only ship a replacement when intentionally overriding the base implementation. For new libraries, use the same short name in `#library` and the object basename.
+
+- Check ACC's include search order separately from PK3 load order. Stock `UITEAMIT.acs` imports `8BDT.acs` before `UICOMMON.acs` so that `MAX_WEAPONS_GLOBAL_LIMIT` is available for array dimensions. ACC skips nested imports while parsing a library interface.
+- If ACC reports a constant-expression error at `APROP_RejumpDelay` in stock `8BDT.acs`, check the `zdefs.acs` included by `zcommon.acs`. Some header sets lack that property. Prefer headers matching the target engine. For an older header set, verify the property in the target engine's `p_acs.h` and `p_acs.cpp` before supplying a compatibility constant. The checked Zandronum tree uses `150`. Define it once before the import only when the headers omit it.
 
 ---
 
@@ -43,12 +56,12 @@ For general HUD image/string/number drawing previously done via `BasicImageDispl
 
 ### `DTADD.acs` protocol, changed signatures, and new registration helpers
 
-- **Versioned `_8bdm_*` CVar mailboxes**: v6c `DTADD.acs` calls `SetDTADDVersion(1)` and writes `_8bdm_*` CVar mailboxes before invoking `core_Define*_S`. If a mod shadows `DTADDR` or `8BDT`, it must migrate `DTADD` + `DTADDR` + `8BDT` as a unit.
+- **Versioned registration**. v6c `DTADD.acs` calls `SetDTADDVersion(1)` and writes `_8bdm_*` CVars before invoking `core_Define*_S`. The stock `core_DefineAssistItem_S` handler also accepts legacy version 0 and sets its Party Ball weight to zero. When overriding `DTADDR` or `CORE8BDT`, check the registration headers, handlers and table layout together.
 - **`DefineAssistItem` now takes 7 arguments** (was 6 in v6b; added `itemPartyBallWeight`):
   ```acs
   DefineAssistItem(itemTag, itemActor, itemIcon, itemAmount, itemGroup, itemMap, itemPartyBallWeight)
   ```
-  Pass `0` for `itemPartyBallWeight` to keep an item out of the Party Ball pool.
+  Pass `0` to skip Party Ball registration for this call. A positive weight registers the item if the server permits it. A separate `DefinePartyBallItem` call can still register it.
   New item groups include `DTADD_GRP_BUFF` (3), `DTADD_GRP_GIFT` (4), `DTADD_GRP_ATTACK` (5), `DTADD_GRP_ESCAPE` (6), `DTADD_GRP_HEAL` (7), `DTADD_GRP_RELOAD` (8), `DTADD_GRP_FULLRESTORE` (9), `DTADD_GRP_PASSIVE` (10), `DTADD_GRP_INNATE` (11).
 - **New `DTADD.acs` registration functions**:
   - `InitializeDataForClients(callee)`
@@ -65,7 +78,7 @@ For general HUD image/string/number drawing previously done via `BasicImageDispl
 
 v6c expands custom bar slots from 256 to **1000 per family** (shared, vertical, horizontal) and adds:
 
-- `DrawVerticalCustomBar(slot, amount, capacity)` / `DrawHorizontalCustomBar(slot, amount, capacity)` / `RemoveCustomBar(slot)`
+- `DrawVerticalCustomBar(slot, amount, capacity)` and `DrawHorizontalCustomBar(slot, amount, capacity)` use separate families. `RemoveCustomBar(slot)` only clears the shared `CustSbarSlotFlag`. The orientation-specific flags have their own cleanup in `BARCLEAR.acs`. Use slot indices 0–999.
 - `SetAmmoNumberOffset(offset)`
 - Built-in arsenal bar hooks: `SetArsenalBarColor[Glow]`, `SetDarkenedArsenalBar`, `SetArsenalBarGraphics`, and the `SetArsenalBar2*` counterparts.
 
@@ -108,7 +121,7 @@ In v6c `actors/player/classbase/root/classbase2_custompain.txt`, `ClassBase2` in
 
 ### High-rate projectiles & `+USESPAWNEVENTSCRIPT` traffic amplification in v6c
 
-`BasicProjectile`, `BasicFastProjectile`, and `BasicExplosion` inherit `ProjSpawnFuncActor` (`+USESPAWNEVENTSCRIPT`). In v6c, `COREHOOK.acs` runs multiple `DTADD_HF_PROJ` hooks (including `NODELIST`, static damage factor, and counter-attacker checks) on every projectile spawn, some of which call `Thing_ChangeTID` and emit reliable `SERVERCOMMANDS_SetThingTID` packets.
+In v6c `actors/basicactors.txt`, `BasicProjectile` and `BasicExplosion` inherit `ProjSpawnFuncActor`. `BasicFastProjectile` inherits `ProjSpawnFuncActorFast`. Both parents set `+USESPAWNEVENTSCRIPT`. Check the `DTADD_HF_PROJ` registrations in `COREHOOK.acs` before removing hooks that handle node lists, static damage factors or counter-attacker checks.
 
 - **Pure visual trails / beams / FX**: Inherit `BasicGraphicEffect` (`+CLIENTSIDEONLY +NOINTERACTION`), and override `Spawn:` directly (skipping `MM8BDMProjSpawnFuncClient`) when the FX does not need client-side projectile hooks. Never inherit `BasicProjectile` for pure visual trails.
 - **High-rate invisible damage helpers** that do not need projectile spawn hooks: strip `-USESPAWNEVENTSCRIPT` (matching `BasicACSDamager`), while keeping them networked (no `+SERVERSIDEONLY`) if their custom `Obituary` is needed online. See **zandronum-modding** `references/decorate-gotchas.md`.
