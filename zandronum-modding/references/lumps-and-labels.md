@@ -43,7 +43,7 @@ See `FBehavior::StaticLoadDefaultModules`, `StaticLoadModule` and `LOAD` process
 
 ACC does **not** require `.acs` if the caller already passes a name with an extension (`MS_SuggestFileExt` only appends `.acs` when there is no `.`). `#include` paths are similarly free-form. Prefer matching sources by library / `#library` name and path.
 
-ACC searches its **own executable directory** for standard libraries (`zcommon.acs`). Include path resolution must add the ACC directory. Nested project includes also need the source tree (and often its subdirectories).
+On Linux, ACC derives its program include directory from `argv[0]` via `realpath` (`acc.c` and `TK_AddProgramIncludePath` in `token.c`). A bare `acc` found through `PATH` can miss headers installed beside the executable. In Bash, use `"$(command -v acc)" source.acs output.o` for that layout. If the headers live elsewhere, add `-i /path/to/headers`. Keep project include directories in the order needed for overrides.
 
 See [ACS types and imports](acs-gotchas.md) for fixed-point arithmetic, `#libdefine` and map-variable ownership.
 

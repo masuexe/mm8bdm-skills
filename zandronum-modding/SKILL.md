@@ -29,8 +29,9 @@ from the project's compiler setting, `PATH` (`command -v acc`), or a native
 installation supplied by the user; verify that the file is executable before
 invoking it. A WSL UNC path such as `\\wsl.localhost\Ubuntu\home\...` is the
 Windows view of a Linux path, so use the corresponding `/home/...` path when
-running from WSL. Keep the ACC executable directory on the include/search path
-so standard libraries such as `zcommon.acs` resolve.
+running from WSL. Invoke the resolved executable path. If ACC cannot find
+`zcommon.acs`, pass the directory containing the matching headers with
+`-i`. See [ACC search paths](references/lumps-and-labels.md#acc-and-acs-extensions).
 
 Use Windows `acc.exe` only when the user explicitly requests it or when a
 Windows-specific compatibility comparison is the goal. Do not cross the
